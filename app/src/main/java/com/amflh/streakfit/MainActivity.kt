@@ -508,7 +508,7 @@ private fun TodayScreen(
             colors = colors
         )
         Text(
-            "Przesuń kafelek w prawo, aby zaliczyć. Przytrzymaj, aby usunąć.",
+            "Przesuń w prawo, aby zaliczyć, lub w lewo, aby cofnąć. Przytrzymaj, aby usunąć.",
             color = colors.muted,
             fontSize = 12.sp
         )
@@ -663,12 +663,21 @@ private fun ActivityTile(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (allowSwipe) colors.success else colors.surfaceAlt)
+            .background(if (allowSwipe && completed) Accent else if (allowSwipe) colors.success else colors.surfaceAlt)
     ) {
         if (allowSwipe && !completed) {
             Text(
                 "✓  ZALICZ",
                 modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp),
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+        if (allowSwipe && completed) {
+            Text(
+                "↶  COFNIJ",
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp),
                 color = Color.White,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold
@@ -686,11 +695,11 @@ private fun ActivityTile(
                         Modifier.pointerInput(item.id, completed) {
                             detectHorizontalDragGestures(
                                 onDragEnd = {
-                                    if (dragOffset >= thresholdPx) onToggle(item)
+                                    if ((!completed && dragOffset >= thresholdPx) || (completed && dragOffset <= -thresholdPx)) onToggle(item)
                                     dragOffset = 0f
                                 },
                                 onHorizontalDrag = { change, dragAmount ->
-                                    dragOffset = (dragOffset + dragAmount).coerceIn(0f, thresholdPx * 1.45f)
+                                    dragOffset = (dragOffset + dragAmount).coerceIn(-thresholdPx * 1.45f, thresholdPx * 1.45f)
                                     change.consume()
                                 }
                             )
