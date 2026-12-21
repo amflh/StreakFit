@@ -1,19 +1,29 @@
-StreakFit
-Minimalistyczna aplikacja Android w stylu Nothing OS.
-Co zawiera wersja 1.0
-czarny interfejs AMOLED (#000000), białe elementy i czerwony akcent;
-dodawanie treningów i nawyków;
-indywidualny harmonogram dni tygodnia dla każdej aktywności;
-ręczne zaliczanie i cofanie zaliczenia;
-osobne passy dla każdej aktywności, z pomijaniem dni odpoczynku;
-historia zaliczeń i proste statystyki;
-lokalny zapis danych na urządzeniu.
-Budowanie APK bez komputera
-Otwórz repozytorium GitHub na telefonie.
-Wejdź w Add file → Upload files.
-Rozpakuj ten ZIP i wgraj zawartość folderu StreakFit do głównego katalogu repozytorium (nie wgrywaj samego folderu jako podfolderu).
-Zatwierdź Commit changes na gałęzi main.
-Otwórz zakładkę Actions. Workflow „Build StreakFit APK” powinien uruchomić się automatycznie.
-Po zakończeniu otwórz zakończony workflow i pobierz artefakt StreakFit-debug. W ZIP-ie będzie app-debug.apk.
-Ważne
-To pierwsza działająca wersja bazowa. Nie zawiera jeszcze synchronizacji z Health Connect ani powiadomień przypominających. Dane aktywności są zapisywane lokalnie na urządzeniu i nie synchronizują się między urządzeniami.
+# StreakFit 2.0
+
+Aplikacja Android do budowania regularności w treningach i codziennych aktywnościach.
+
+## Co nowego w wersji 2.0
+
+- Pięć ekranów na dolnym pasku: Dzisiaj, Wszystkie, Dodaj, Mój panel i Ustawienia.
+- Ekran Dzisiaj z zaliczaniem aktywności przez przesunięcie kafelka w prawo.
+- Zielony wygląd zaliczonego kafelka.
+- Przytrzymanie kafelka pokazuje czerwone potwierdzenie usunięcia bezpośrednio na nim.
+- Wyraźny licznik serii przy każdej aktywności.
+- Pełnoekranowy ekran dodawania aktywności z wyborem dni tygodnia.
+- Panel profilu z własnymi danymi i statystykami: najdłuższa seria, obecna seria i liczba zaliczeń.
+- Motyw czarny, biały albo zgodny z ustawieniami systemu.
+- Przełącznik widoczności zaliczonych aktywności na ekranie Dzisiaj.
+- Nowa ikona aplikacji.
+
+## Dane i prywatność
+
+Aktywności, historia zaliczeń, ustawienia i dane profilu są zapisywane lokalnie na urządzeniu w SharedPreferences. Aktualizacja zachowuje dotychczasowe aktywności i ich historię.
+
+## Budowanie APK
+
+1. Otwórz repozytorium na GitHubie.
+2. Przejdź do zakładki **Actions**.
+3. Otwórz najnowszy zakończony workflow **Build StreakFit APK**.
+4. Pobierz artefakt APK z sekcji **Artifacts** i zainstaluj go na telefonie.
+
+Projekt używa Kotlin, Jetpack Compose i Gradle 8.9.
