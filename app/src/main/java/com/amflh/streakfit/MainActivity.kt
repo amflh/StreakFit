@@ -1,5 +1,6 @@
 package com.amflh.streakfit
 
+import android.app.DatePickerDialog
 import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -25,8 +26,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -37,11 +40,12 @@ import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
+import java.time.Period
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val Accent = Color(0xFFFF453A)
+private val DefaultAccent = Color(0xFFFF453A)
 private val SuccessDark = Color(0xFF35C978)
 private val SuccessLight = Color(0xFF168A48)
 
@@ -59,6 +63,9 @@ class MainActivity : ComponentActivity() {
             var profile by remember { mutableStateOf(loadProfile(prefs)) }
             var showCompleted by remember {
                 mutableStateOf(prefs.getBoolean("show_completed_today", true))
+            }
+            var accentKey by remember {
+                mutableStateOf(prefs.getString("accent_color", "red") ?: "red")
             }
 
             fun persistActivities(updated: List<FitActivity>) {
@@ -101,6 +108,11 @@ class MainActivity : ComponentActivity() {
                     profile = it
                     saveProfile(prefs, it)
                 },
+                accentKey = accentKey,
+                oncolors.accentChange = {
+                    accentKey = it
+                    prefs.edit().putString("accent_color", it).apply()
+                },
                 showCompleted = showCompleted,
                 onShowCompletedChange = {
                     showCompleted = it
@@ -120,9 +132,11 @@ private data class FitActivity(
 
 private data class ProfileData(
     val name: String = "",
-    val age: String = "",
+    val birthDate: String = "",
     val height: String = "",
-    val weight: String = ""
+    val weight: String = "",
+    val initialHeight: String = "",
+    val initialWeight: String = ""
 )
 
 private enum class AppPage { TODAY, ALL, ADD, PROFILE, SETTINGS }
@@ -134,10 +148,20 @@ private data class AppPalette(
     val text: Color,
     val muted: Color,
     val border: Color,
-    val success: Color
+    val success: Color,
+    val accent: Color
 )
 
-private fun appPalette(dark: Boolean) = if (dark) {
+private fun accentColor(key: String): Color = when (key) {
+    "blue" -> Color(0xFF3B82F6)
+    "purple" -> Color(0xFF9B6BDF)
+    "green" -> Color(0xFF22A06B)
+    "orange" -> Color(0xFFFF9F0A)
+    "cyan" -> Color(0xFF00A6C7)
+    else -> DefaultAccent
+}
+
+private fun appPalette(dark: Boolean, accent: Color) = if (dark) {
     AppPalette(
         background = Color(0xFF050505),
         surface = Color(0xFF171717),
@@ -145,7 +169,8 @@ private fun appPalette(dark: Boolean) = if (dark) {
         text = Color(0xFFF7F7F7),
         muted = Color(0xFF9A9A9A),
         border = Color(0xFF383838),
-        success = SuccessDark
+        success = SuccessDark,
+        accent = accent
     )
 } else {
     AppPalette(
@@ -155,24 +180,77 @@ private fun appPalette(dark: Boolean) = if (dark) {
         text = Color(0xFF171717),
         muted = Color(0xFF777777),
         border = Color(0xFF242424),
-        success = SuccessLight
+        success = SuccessLight,
+        accent = accent
     )
 }
 
 private fun loadProfile(prefs: SharedPreferences) = ProfileData(
     name = prefs.getString("profile_name", "") ?: "",
-    age = prefs.getString("profile_age", "") ?: "",
+    birthDate = prefs.getString("profile_birth_date", "") ?: "",
     height = prefs.getString("profile_height", "") ?: "",
-    weight = prefs.getString("profile_weight", "") ?: ""
+    weight = prefs.getString("profile_weight", "") ?: "",
+    // Older versions only stored the current value. Use it as the starting measurement.
+    initialHeight = prefs.getString("profile_initial_height", null)
+        ?: (prefs.getString("profile_height", "") ?: ""),
+    initialWeight = prefs.getString("profile_initial_weight", null)
+        ?: (prefs.getString("profile_weight", "") ?: "")
 )
 
 private fun saveProfile(prefs: SharedPreferences, profile: ProfileData) {
     prefs.edit()
         .putString("profile_name", profile.name)
-        .putString("profile_age", profile.age)
+        .putString("profile_birth_date", profile.birthDate)
         .putString("profile_height", profile.height)
         .putString("profile_weight", profile.weight)
+        .putString("profile_initial_height", profile.initialHeight)
+        .putString("profile_initial_weight", profile.initialWeight)
         .apply()
+}
+
+private fun parseMeasure(value: String): Double? =
+    value.trim().replace(',', '.').toDoubleOrNull()
+
+private fun formatMeasureDelta(value: Double, decimals: Boolean): String =
+    if (decimals) String.format(Locale("pl", "PL"), "%.1f", value)
+    else value.toInt().toString()
+
+private fun heightProgress(current: String, initial: String): String? {
+    val now = parseMeasure(current) ?: return null
+    val first = parseMeasure(initial) ?: return "Pierwszy pomiar wzrostu zapisze się po zakończeniu edycji."
+    val change = now - first
+    return when {
+        change > 0 -> "Urosłeś o ${formatMeasureDelta(change, false)} cm względem pierwszego pomiaru."
+        change < 0 -> "Wpisany wzrost jest o ${formatMeasureDelta(-change, false)} cm niższy niż pierwszy pomiar."
+        else -> "Wzrost bez zmian względem pierwszego pomiaru."
+    }
+}
+
+private fun weightProgress(current: String, initial: String): String? {
+    val now = parseMeasure(current) ?: return null
+    val first = parseMeasure(initial) ?: return "Pierwszy pomiar masy zapisze się po zakończeniu edycji."
+    val change = now - first
+    return when {
+        change > 0 -> "Masa ciała wzrosła o ${formatMeasureDelta(change, true)} kg względem pierwszego pomiaru."
+        change < 0 -> "Masa ciała spadła o ${formatMeasureDelta(-change, true)} kg względem pierwszego pomiaru."
+        else -> "Masa ciała bez zmian względem pierwszego pomiaru."
+    }
+}
+
+private fun ageLabel(birthDate: LocalDate, today: LocalDate = LocalDate.now()): String {
+    val age = Period.between(birthDate, today)
+    fun years(n: Int) = when {
+        n % 10 == 1 && n % 100 != 11 -> "rok"
+        n % 10 in 2..4 && n % 100 !in 12..14 -> "lata"
+        else -> "lat"
+    }
+    fun months(n: Int) = when {
+        n == 1 -> "miesiąc"
+        n % 10 in 2..4 && n % 100 !in 12..14 -> "miesiące"
+        else -> "miesięcy"
+    }
+    fun days(n: Int) = if (n == 1) "dzień" else "dni"
+    return "${age.years} ${years(age.years)}, ${age.months} ${months(age.months)} i ${age.days} ${days(age.days)}"
 }
 
 private fun loadActivities(raw: String?): List<FitActivity> = try {
@@ -263,6 +341,8 @@ private fun StreakFitApp(
     onThemeChange: (String) -> Unit,
     profile: ProfileData,
     onProfileChange: (ProfileData) -> Unit,
+    accentKey: String,
+    oncolors.accentChange: (String) -> Unit,
     showCompleted: Boolean,
     onShowCompletedChange: (Boolean) -> Unit
 ) {
@@ -271,10 +351,10 @@ private fun StreakFitApp(
         "DARK" -> true
         else -> isSystemInDarkTheme()
     }
-    val colors = appPalette(dark)
+    val colors = appPalette(dark, accentColor(accentKey))
     val scheme = if (dark) {
         darkColorScheme(
-            primary = Accent,
+            primary = colors.accent,
             secondary = SuccessDark,
             background = colors.background,
             surface = colors.surface,
@@ -285,7 +365,7 @@ private fun StreakFitApp(
         )
     } else {
         lightColorScheme(
-            primary = Accent,
+            primary = colors.accent,
             secondary = SuccessLight,
             background = colors.background,
             surface = colors.surface,
@@ -348,6 +428,8 @@ private fun StreakFitApp(
                     AppPage.SETTINGS -> SettingsScreen(
                         themeMode = themeMode,
                         onThemeChange = onThemeChange,
+                        accentKey = accentKey,
+                        oncolors.accentChange = oncolors.accentChange,
                         showCompleted = showCompleted,
                         onShowCompletedChange = onShowCompletedChange,
                         colors = colors
@@ -390,7 +472,7 @@ private fun BottomBar(
                     modifier = Modifier
                         .size(52.dp)
                         .clip(CircleShape)
-                        .background(Accent)
+                        .background(colors.accent)
                         .clickable {
                             onSelect(if (page == AppPage.ADD) AppPage.TODAY else AppPage.ADD)
                         },
@@ -434,7 +516,7 @@ private fun NavItem(
     ) {
         Text(
             symbol,
-            color = if (selected) Accent else colors.muted,
+            color = if (selected) colors.accent else colors.muted,
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold
         )
@@ -463,7 +545,7 @@ private fun ScreenHeader(
     ) {
         Text(
             eyebrow.uppercase(),
-            color = Accent,
+            color = colors.accent,
             fontSize = 10.sp,
             fontWeight = FontWeight.ExtraBold,
             letterSpacing = 1.8.sp
@@ -621,7 +703,7 @@ private fun EmptyState(
                 .background(colors.surfaceAlt),
             contentAlignment = Alignment.Center
         ) {
-            Text("+", color = Accent, fontSize = 45.sp, fontWeight = FontWeight.Light)
+            Text("+", color = colors.accent, fontSize = 45.sp, fontWeight = FontWeight.Light)
         }
         Spacer(Modifier.height(16.dp))
         Text(title, color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -635,7 +717,7 @@ private fun EmptyState(
         Spacer(Modifier.height(18.dp))
         Button(
             onClick = onAddClick,
-            colors = ButtonDefaults.buttonColors(containerColor = Accent),
+            colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
             shape = RoundedCornerShape(15.dp)
         ) {
             Text("DODAJ AKTYWNOŚĆ", color = Color.White, fontWeight = FontWeight.Bold)
@@ -664,7 +746,7 @@ private fun ActivityTile(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (allowSwipe && completed) Accent else if (allowSwipe) colors.success else colors.surfaceAlt)
+            .background(if (allowSwipe && completed) colors.accent else if (allowSwipe) colors.success else colors.surfaceAlt)
     ) {
         if (allowSwipe && !completed) {
             Text(
@@ -747,7 +829,7 @@ private fun ActivityTile(
                     Text("🔥", fontSize = 15.sp)
                     Text(
                         streak(item).toString(),
-                        color = if (completed && allowSwipe) Color.White else Accent,
+                        color = if (completed && allowSwipe) Color.White else colors.accent,
                         fontSize = 23.sp,
                         fontWeight = FontWeight.Black
                     )
@@ -782,7 +864,7 @@ private fun ActivityTile(
 
             if (deleting) {
                 Spacer(Modifier.height(13.dp))
-                HorizontalDivider(color = Accent.copy(alpha = 0.45f))
+                HorizontalDivider(color = colors.accent.copy(alpha = 0.45f))
                 Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -791,7 +873,7 @@ private fun ActivityTile(
                 ) {
                     Text(
                         "Usunąć aktywność?",
-                        color = Accent,
+                        color = colors.accent,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         modifier = Modifier.weight(1f)
@@ -801,7 +883,7 @@ private fun ActivityTile(
                     }
                     Button(
                         onClick = { onDelete(item) },
-                        colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 13.dp, vertical = 7.dp)
                     ) {
@@ -864,8 +946,8 @@ private fun AddActivityScreen(
                             .weight(1f)
                             .aspectRatio(1f)
                             .clip(CircleShape)
-                            .background(if (selected) Accent else colors.surfaceAlt)
-                            .border(1.dp, if (selected) Accent else colors.border, CircleShape)
+                            .background(if (selected) colors.accent else colors.surfaceAlt)
+                            .border(1.dp, if (selected) colors.accent else colors.border, CircleShape)
                             .clickable {
                                 selectedDays = if (selected) selectedDays - day else selectedDays + day
                             },
@@ -893,7 +975,7 @@ private fun AddActivityScreen(
             enabled = name.isNotBlank() && selectedDays.isNotEmpty(),
             modifier = Modifier.fillMaxWidth().height(54.dp),
             shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Accent)
+            colors = ButtonDefaults.buttonColors(containerColor = colors.accent)
         ) {
             Text("DODAJ DO PLANU", color = Color.White, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.7.sp)
         }
@@ -917,6 +999,25 @@ private fun ProfileScreen(
     val longest = activities.maxOfOrNull { longestStreak(it) } ?: 0
     val current = activities.maxOfOrNull { streak(it) } ?: 0
     val completedCount = activities.sumOf { it.completed.size }
+    val context = LocalContext.current
+    val parsedBirthDate = runCatching { LocalDate.parse(profile.birthDate) }.getOrNull()
+        ?.takeIf { !it.isAfter(LocalDate.now()) }
+
+    fun openBirthDatePicker() {
+        val initial = parsedBirthDate ?: LocalDate.now()
+        val picker = DatePickerDialog(
+            context,
+            { _, year, month, day ->
+                val selected = LocalDate.of(year, month + 1, day)
+                onProfileChange(profile.copy(birthDate = selected.toString()))
+            },
+            initial.year,
+            initial.monthValue - 1,
+            initial.dayOfMonth
+        )
+        picker.datePicker.maxDate = System.currentTimeMillis()
+        picker.show()
+    }
 
     Column(
         modifier = Modifier
@@ -962,40 +1063,83 @@ private fun ProfileScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp)
             )
-            Spacer(Modifier.height(9.dp))
-            OutlinedTextField(
-                value = profile.age,
-                onValueChange = { onProfileChange(profile.copy(age = it.filter(Char::isDigit).take(3))) },
+            Spacer(Modifier.height(13.dp))
+            Text("DATA URODZENIA", color = colors.muted, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+            Spacer(Modifier.height(6.dp))
+            OutlinedButton(
+                onClick = { openBirthDatePicker() },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Wiek") },
-                suffix = { Text("lat") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                shape = RoundedCornerShape(14.dp)
-            )
-            Spacer(Modifier.height(9.dp))
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, colors.border),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.text)
+            ) {
+                Text(
+                    parsedBirthDate?.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+                        ?: "Wybierz datę urodzenia",
+                    modifier = Modifier.weight(1f),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Start
+                )
+                Text("▦", color = colors.accent, fontSize = 18.sp)
+            }
+            if (parsedBirthDate != null) {
+                Spacer(Modifier.height(7.dp))
+                Text(
+                    "Twój wiek: ${ageLabel(parsedBirthDate)}",
+                    color = colors.accent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(Modifier.height(15.dp))
             OutlinedTextField(
                 value = profile.height,
                 onValueChange = { onProfileChange(profile.copy(height = it.filter(Char::isDigit).take(3))) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { focus ->
+                    if (!focus.isFocused && profile.initialHeight.isBlank() && parseMeasure(profile.height) != null) {
+                        onProfileChange(profile.copy(initialHeight = profile.height.trim()))
+                    }
+                },
                 label = { Text("Wzrost") },
                 suffix = { Text("cm") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(14.dp)
             )
-            Spacer(Modifier.height(9.dp))
+            heightProgress(profile.height, profile.initialHeight)?.let { progress ->
+                Spacer(Modifier.height(5.dp))
+                Text(progress, color = colors.muted, fontSize = 11.sp)
+                if (profile.initialHeight.isNotBlank()) {
+                    Text("Pierwszy pomiar: ${profile.initialHeight} cm", color = colors.muted, fontSize = 10.sp)
+                }
+            }
+            Spacer(Modifier.height(13.dp))
             OutlinedTextField(
                 value = profile.weight,
                 onValueChange = { onProfileChange(profile.copy(weight = it.filter { char -> char.isDigit() || char == ',' || char == '.' }.take(5))) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { focus ->
+                    if (!focus.isFocused && profile.initialWeight.isBlank() && parseMeasure(profile.weight) != null) {
+                        onProfileChange(profile.copy(initialWeight = profile.weight.trim()))
+                    }
+                },
                 label = { Text("Masa ciała") },
                 suffix = { Text("kg") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 shape = RoundedCornerShape(14.dp)
             )
+            weightProgress(profile.weight, profile.initialWeight)?.let { progress ->
+                Spacer(Modifier.height(5.dp))
+                Text(progress, color = colors.muted, fontSize = 11.sp)
+                if (profile.initialWeight.isNotBlank()) {
+                    Text("Pierwszy pomiar: ${profile.initialWeight} kg", color = colors.muted, fontSize = 10.sp)
+                }
+            }
             Spacer(Modifier.height(11.dp))
+            Text(
+                "Wiek jest obliczany z daty urodzenia. Pierwsze zapisane wartości wzrostu i masy są punktem odniesienia dla kolejnych pomiarów.",
+                color = colors.muted,
+                fontSize = 11.sp
+            )
             Text(
                 "Dane profilu są zapisywane lokalnie na tym urządzeniu.",
                 color = colors.muted,
@@ -1031,7 +1175,7 @@ private fun StatCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-        Text(value, color = Accent, fontSize = 27.sp, fontWeight = FontWeight.Black)
+        Text(value, color = colors.accent, fontSize = 27.sp, fontWeight = FontWeight.Black)
         Text(suffix, color = colors.muted, fontSize = 9.sp, fontWeight = FontWeight.Medium)
     }
 }
@@ -1040,6 +1184,8 @@ private fun StatCard(
 private fun SettingsScreen(
     themeMode: String,
     onThemeChange: (String) -> Unit,
+    accentKey: String,
+    onAccentChange: (String) -> Unit,
     showCompleted: Boolean,
     onShowCompletedChange: (Boolean) -> Unit,
     colors: AppPalette
@@ -1076,6 +1222,51 @@ private fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(13.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(colors.surface)
+                .border(1.dp, colors.border, RoundedCornerShape(22.dp))
+                .padding(16.dp)
+        ) {
+            Text("KOLOR AKCENTU", color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(5.dp))
+            Text("Zmień czerwony kolor przycisków i wyróżnień.", color = colors.muted, fontSize = 11.sp)
+            Spacer(Modifier.height(13.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf(
+                    Triple("Czerwony", "red", Color(0xFFFF453A)),
+                    Triple("Niebieski", "blue", Color(0xFF3B82F6)),
+                    Triple("Fiolet", "purple", Color(0xFF9B6BDF)),
+                    Triple("Zielony", "green", Color(0xFF22A06B)),
+                    Triple("Pomarańcz", "orange", Color(0xFFFF9F0A)),
+                    Triple("Błękit", "cyan", Color(0xFF00A6C7))
+                ).forEach { (label, key, swatch) ->
+                    Column(
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                            .clickable { onAccentChange(key) }.padding(vertical = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier.size(31.dp).clip(CircleShape)
+                                .background(swatch)
+                                .border(
+                                    if (accentKey == key) 3.dp else 1.dp,
+                                    if (accentKey == key) colors.text else colors.border,
+                                    CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (accentKey == key) Text("✓", color = Color.White, fontWeight = FontWeight.Black, fontSize = 14.sp)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(label, color = if (accentKey == key) colors.text else colors.muted, fontSize = 7.sp, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(13.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1093,7 +1284,7 @@ private fun SettingsScreen(
             Switch(
                 checked = showCompleted,
                 onCheckedChange = onShowCompletedChange,
-                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Accent)
+                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = colors.accent)
             )
         }
         Spacer(Modifier.height(13.dp))
@@ -1107,7 +1298,7 @@ private fun SettingsScreen(
         ) {
             Text("O APLIKACJI", color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(5.dp))
-            Text("StreakFit • wersja 2.0", color = colors.muted, fontSize = 12.sp)
+            Text("StreakFit • wersja 2.1", color = colors.muted, fontSize = 12.sp)
             Text("Twoje aktywności i profil są przechowywane lokalnie na urządzeniu.", color = colors.muted, fontSize = 11.sp)
         }
     }
@@ -1129,7 +1320,7 @@ private fun ThemeButton(
         shape = RoundedCornerShape(12.dp),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (active) Accent else colors.surfaceAlt,
+            containerColor = if (active) colors.accent else colors.surfaceAlt,
             contentColor = if (active) Color.White else colors.text
         )
     ) {
