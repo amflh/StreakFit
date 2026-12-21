@@ -13,6 +13,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -109,7 +114,7 @@ class MainActivity : ComponentActivity() {
                     saveProfile(prefs, it)
                 },
                 accentKey = accentKey,
-                oncolors.accentChange = {
+                onAccentChange = {
                     accentKey = it
                     prefs.edit().putString("accent_color", it).apply()
                 },
@@ -342,7 +347,7 @@ private fun StreakFitApp(
     profile: ProfileData,
     onProfileChange: (ProfileData) -> Unit,
     accentKey: String,
-    oncolors.accentChange: (String) -> Unit,
+    onAccentChange: (String) -> Unit,
     showCompleted: Boolean,
     onShowCompletedChange: (Boolean) -> Unit
 ) {
@@ -377,6 +382,7 @@ private fun StreakFitApp(
     }
 
     var page by remember { mutableStateOf(AppPage.TODAY) }
+    val haptics = LocalHapticFeedback.current
 
     MaterialTheme(colorScheme = scheme) {
         Scaffold(
@@ -392,6 +398,12 @@ private fun StreakFitApp(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .pointerInput(haptics) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    }
                     .padding(padding)
                     .background(colors.background)
             ) {
@@ -429,7 +441,7 @@ private fun StreakFitApp(
                         themeMode = themeMode,
                         onThemeChange = onThemeChange,
                         accentKey = accentKey,
-                        oncolors.accentChange = oncolors.accentChange,
+                        onAccentChange = onAccentChange,
                         showCompleted = showCompleted,
                         onShowCompletedChange = onShowCompletedChange,
                         colors = colors
