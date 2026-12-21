@@ -55,6 +55,12 @@ private val SuccessDark = Color(0xFF35C978)
 private val SuccessLight = Color(0xFF168A48)
 
 class MainActivity : ComponentActivity() {
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+        }
+        return super.dispatchTouchEvent(event)
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("streakfit", MODE_PRIVATE)
@@ -382,7 +388,6 @@ private fun StreakFitApp(
     }
 
     var page by remember { mutableStateOf(AppPage.TODAY) }
-    val haptics = LocalHapticFeedback.current
 
     MaterialTheme(colorScheme = scheme) {
         Scaffold(
@@ -398,12 +403,6 @@ private fun StreakFitApp(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(haptics) {
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                    }
                     .padding(padding)
                     .background(colors.background)
             ) {
