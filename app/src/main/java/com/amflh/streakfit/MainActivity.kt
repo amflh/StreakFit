@@ -691,7 +691,7 @@ private fun ActivityTile(
                 .background(tileColor, shape)
                 .border(1.dp, if (completed && allowSwipe) colors.success else colors.border, shape)
                 .then(
-                    if (allowSwipe && !completed) {
+                    if (allowSwipe) {
                         Modifier.pointerInput(item.id, completed) {
                             detectHorizontalDragGestures(
                                 onDragEnd = {
