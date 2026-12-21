@@ -977,7 +977,7 @@ private fun ProfileScreen(
             Spacer(Modifier.height(9.dp))
             OutlinedTextField(
                 value = profile.weight,
-                onValueChange = { onProfileChange(profile.copy(weight = it.filter { char -> char.isDigit() || char == ',' || char == '.' }.take(5)) },
+                onValueChange = { onProfileChange(profile.copy(weight = it.filter { char -> char.isDigit() || char == ',' || char == '.' }.take(5))) },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Masa ciała") },
                 suffix = { Text("kg") },
